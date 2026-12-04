@@ -3,12 +3,11 @@
 import argparse
 import datetime as dt
 import json
-import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
+from batch_save import save
 from checks import check_links, history_since
 from records import LANGUAGES, ROOT, TEMPLATES, TYPES, catalogue, require
 from render import outputs
@@ -46,15 +45,6 @@ def draft(path, kind, language):
     print(f"{key} — private writing files: {path}")
 
 
-def save(directory, files):
-    # Prepare all files before swapping them into place. Every output can be rebuilt.
-    with tempfile.TemporaryDirectory(dir=directory) as staging:
-        for name, content in files.items():
-            (Path(staging) / name).write_text(content, encoding="utf-8")
-        for name in files:
-            os.replace(Path(staging) / name, directory / name)
-
-
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="command", required=True)
@@ -67,7 +57,15 @@ def run():
     start.add_argument("--lang", choices=[*LANGUAGES, "both"], default="zh-CN")
     preview = actions.add_parser("preview", help="render a private candidate with the public archive beside it")
     preview.add_argument("directory", type=Path)
+    recovery = actions.add_parser("recover", help="restore an interrupted local output batch")
+    recovery.add_argument("directory", type=Path, nargs="?", help="private candidate directory (default: public archive)")
     args = parser.parse_args()
+    if args.command == "recover":
+        dest = outside_repo(args.directory) / "preview" if args.directory else ROOT
+        require(dest.is_dir() and not dest.is_symlink(), "Choose an existing local output directory")
+        save(dest, {})
+        print("Checked interrupted archive output in", dest)
+        return
     if args.command == "draft":
         draft(args.directory, args.type, args.lang)
         return
